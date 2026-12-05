@@ -107,7 +107,7 @@ function load(){try{var s=JSON.parse(localStorage.getItem("quiz.deck")||"null");
 /* ---------- room ---------- */
 function publish(){
   if(!room)return;
-  var p = role==="host" ? {role:"host",q:cur,ph:phase,n:seq,rv:showAns} : {role:role||null,q:null,ph:null,n:null};
+  var p = role==="host" ? {role:"host",q:cur,dn:dpos,ph:phase,n:seq,rv:showAns} : {role:role||null,q:null,ph:null,n:null};
   try{room.presence(p).catch(function(){})}catch(e){}
 }
 function hostPeer(){
@@ -305,7 +305,7 @@ function paintHost(){
   var qt=$("#qt");if(!qt)return;
   var has=cur>=0, item=has?QS[cur]:null;
   
-  $("#qn").textContent=has?("السؤال "+n(cur+1)):"";
+  $("#qn").textContent=has?("السؤال المسحوب "+n(dpos)+" · رقمه في الملف "+n(cur+1)):"";
   qt.textContent=has?item.q:"اضغط «سحب سؤال عشوائي» ليظهر السؤال هنا";
   qt.className="qtext"+(has?"":" ph");
   var ops=$("#ops"),tm=$("#tm"),an=$("#an");
@@ -357,6 +357,7 @@ function renderAnswer(app){
 var aTimer=null;
 function renderAnswerBody(){
   var body=$("#abody");if(!body)return;
+  clearInterval(aTimer);aTimer=null;
   var hp=hostPeer(), p=hp&&hp.presence;
   body.textContent="";
   if(joinFail||!room||!connected&&!hp){
@@ -364,16 +365,26 @@ function renderAnswerBody(){
     w.appendChild(el("span",null,joinFail?"تأكد من فتح الصفحة بحساب مسموح له، أو استخدم «إظهار الجواب على هذا الجهاز» في جهاز الأسئلة":"لحظات ثم يظهر السؤال"));body.appendChild(w);return}
   if(!p||typeof p.q!=="number"||p.q<0||!QS[p.q]){
     var w2=el("div","card wait");w2.appendChild(el("b",null,hp?"بانتظار سحب سؤال":"بانتظار جهاز الأسئلة"));
-    w2.appendChild(el("span",null,hp?"اضغط «سحب سؤال عشوائي» في الجهاز الآخر":"افتح الصفحة في الجوال الآخر واختر «جهاز الأسئلة»، وتأكد أن الرمز متطابق"));body.appendChild(w2);return}
+    w2.appendChild(el("span",null,hp?"اضغط «سحب سؤال عشوائي» في الجوال":"افتح الصفحة في الجوال واختر «الجوال (التحكم)»، وتأكد أن الرمز متطابق"));body.appendChild(w2);return}
   var item=QS[p.q];
   var key=p.n+"|"+p.ph;
   if(seen.key!==key){seen.key=key;seen.t0=Date.now()}
   var card=el("div","card");
-  var top=el("div","numrow");top.appendChild(el("span","qnum","السؤال "+n(p.q+1)));card.appendChild(top);
+  var top=el("div","numrow");top.appendChild(el("span","qnum","السؤال "+n(p.dn||1)));card.appendChild(top);
   card.appendChild(el("div","qtext",item.q));
+  var ph=p.ph,total=ph==="q"?QDUR:DURATION;
+  var st=el("div","tmsg");st.style.marginTop="14px";
+  if(ph==="q"||ph==="o"){
+    var paint=function(){
+      var left=total-(Date.now()-seen.t0)/1000;
+      if(left<=0){st.className="tmsg end";st.textContent="انتهى الوقت"}
+      else{st.className="tmsg";st.textContent=(ph==="q"?"وقت السؤال":"وقت الخيارات")+" · "+n(Math.ceil(left))+" ث"}};
+    paint();aTimer=setInterval(paint,250);
+  }else if(ph==="e"){st.className="tmsg end";st.textContent="انتهى الوقت"}
+  card.appendChild(st);
+  if(ph==="o"||ph==="e"){var ops=el("div","opts");fillOptions(ops,item,!!p.rv);card.appendChild(ops)}
   if(p.rv){var an=el("div","ans");an.appendChild(el("small",null,"الجواب الصحيح"));an.appendChild(el("div",null,LET[item.a]+" — "+item.o[item.a]));card.appendChild(an)}
   body.appendChild(card);
-  clearInterval(aTimer);aTimer=null;
 }
 
 /* ---------- boot ---------- */
