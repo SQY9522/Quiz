@@ -373,15 +373,25 @@ function renderAnswerBody(){
   var top=el("div","numrow");top.appendChild(el("span","qnum","السؤال "+n(p.dn||1)));card.appendChild(top);
   card.appendChild(el("div","qtext",item.q));
   var ph=p.ph,total=ph==="q"?QDUR:DURATION;
-  var st=el("div","tmsg");st.style.marginTop="14px";
+  var st=el("div","tmsg");
+  var wrapT=el("div","timer");wrapT.style.justifyContent="center";
+  var ring=null,rb=null,fg=null;
   if(ph==="q"||ph==="o"){
+    ring=el("div","ring");ring.style.width="120px";ring.style.height="120px";
+    ring.innerHTML='<svg viewBox="0 0 68 68" style="width:120px;height:120px"><circle class="bg" cx="34" cy="34" r="29"/><circle class="fg" cx="34" cy="34" r="29" stroke-dasharray="182.2" stroke-dashoffset="0"/></svg>';
+    rb=el("b",null,"");rb.style.fontSize="40px";ring.appendChild(rb);fg=ring.querySelector(".fg");
+    wrapT.appendChild(ring);
     var paint=function(){
       var left=total-(Date.now()-seen.t0)/1000;
-      if(left<=0){st.className="tmsg end";st.textContent="انتهى الوقت"}
-      else{st.className="tmsg";st.textContent=(ph==="q"?"وقت السؤال":"وقت الخيارات")+" · "+n(Math.ceil(left))+" ث"}};
+      st.className="tmsg";st.textContent=ph==="q"?"وقت السؤال":"وقت الخيارات";
+      if(left<=0){ring.className="ring low";rb.textContent="٠";fg.setAttribute("stroke-dashoffset","182.2");st.className="tmsg end";st.textContent="انتهى الوقت";return}
+      fg.setAttribute("stroke-dashoffset",String(182.2*(1-left/total)));
+      rb.textContent=n(Math.ceil(left));ring.className="ring"+(left<=3?" low":"");
+    };
     paint();aTimer=setInterval(paint,250);
   }else if(ph==="e"){st.className="tmsg end";st.textContent="انتهى الوقت"}
-  card.appendChild(st);
+  wrapT.appendChild(st);
+  card.appendChild(wrapT);
   if(ph==="o"||ph==="e"){var ops=el("div","opts");fillOptions(ops,item,!!p.rv);card.appendChild(ops)}
   if(p.rv){var an=el("div","ans");an.appendChild(el("small",null,"الجواب الصحيح"));an.appendChild(el("div",null,LET[item.a]+" — "+item.o[item.a]));card.appendChild(an)}
   body.appendChild(card);
