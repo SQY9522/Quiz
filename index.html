@@ -66,6 +66,19 @@ header small{color:var(--mute);font-size:13px}
 .cin{width:100%;font:inherit;font-size:42px;font-weight:800;text-align:center;letter-spacing:14px;padding:14px;margin:14px 0;border-radius:18px;border:1.5px solid var(--gold);background:var(--card);color:var(--ink);direction:ltr;outline:none}
 .hint{color:var(--mute);font-size:14px}
 .hide{display:none!important}
+.nav{display:flex;gap:8px}
+.navb{all:unset;cursor:pointer;flex:1;text-align:center;padding:11px;border-radius:14px;border:1.5px solid var(--line);font-weight:800;background:var(--card);color:var(--ink)}
+.navb.on{background:var(--gold);color:#111;border-color:var(--gold)}
+.addrow{display:flex;gap:8px;margin:12px 0}
+.pin{flex:1;font:inherit;font-size:18px;padding:12px;border-radius:14px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);outline:none}
+.prow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.pinfo{flex:1;display:flex;flex-direction:column;min-width:120px}
+.pname{font-weight:800;font-size:18px}
+.ptot{color:var(--gold);font-weight:700}
+.pbtns{display:flex;flex-wrap:wrap;gap:6px;width:100%;margin-top:6px}
+.pb{all:unset;box-sizing:border-box;cursor:pointer;padding:9px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--soft);font-weight:700;font-size:15px;text-align:center;color:var(--ink)}
+.pb.on{background:var(--gold);color:#111;border-color:var(--gold)}
+.pb.neg{color:var(--warn)}
 body.ipad .wrap{max-width:980px;padding:28px 36px}
 body.ipad .qtext{font-size:46px;min-height:300px;line-height:1.5}
 body.ipad .ans div{font-size:40px}
@@ -92,6 +105,7 @@ function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cl
 /* ---------- state ---------- */
 var role = "";
 var room = null, connected = false, peers = [];
+var players=[], roundPts={}, hostTab="q", scoreIdx=0;
 var base = null, code = "", unsubs = [], joining = 0, joinFail = false;
 var deck = [], dpos = 0;          // shuffled order of question indexes
 var cur = -1, phase = "idle", seq = 0;   // idle | q | o | e
@@ -151,6 +165,50 @@ function mkRoom(code){
     leave:function(){clearInterval(t1);clearInterval(t2)}
   };
 }
+function loadPlayers(){try{players=JSON.parse(localStorage.getItem("quiz.players")||"[]")}catch(e){players=[]}}
+function savePlayers(){try{localStorage.setItem("quiz.players",JSON.stringify(players))}catch(e){}}
+function navBar(){var nb=el("div","nav");[["q","الأسئلة"],["s","النقاط"]].forEach(function(t){var b=el("button","navb"+(hostTab===t[0]?" on":""),t[1]);b.onclick=function(){hostTab=t[0];render()};nb.appendChild(b)});return nb}
+function setRound(name,pts){
+  var pl=players.filter(function(x){return x.name===name})[0];if(!pl)return;
+  pl.total+=pts-(roundPts[name]||0);roundPts[name]=pts;savePlayers();render();
+}
+function scorePanel(){
+  var c=el("div","card");
+  if(!players.length){c.appendChild(el("b",null,"النقاط"));c.appendChild(el("div","hint","أضف لاعبين من تبويب «النقاط» أولًا"));return c}
+  if(scoreIdx>=players.length){
+    c.appendChild(el("b",null,"تم توزيع النقاط ✓"));
+    var rb=el("button","pb","إعادة التوزيع");rb.onclick=function(){scoreIdx=0;render()};c.appendChild(rb);return c}
+  var pl=players[scoreIdx];
+  c.appendChild(el("b",null,"كم تضيف نقطة للاعب؟"));
+  c.appendChild(el("div","pname",pl.name+" ("+n(scoreIdx+1)+" من "+n(players.length)+")"));
+  var g=el("div","pbtns");
+  [["نقطتان",2],["نقطة",1],["لم يجب",0]].forEach(function(o){
+    var b=el("button","pb",o[0]);
+    b.onclick=function(){pl.total+=o[1]-(roundPts[pl.name]||0);roundPts[pl.name]=o[1];savePlayers();scoreIdx++;render()};
+    g.appendChild(b)});
+  c.appendChild(g);return c;
+}
+function renderScores(app){
+  app.appendChild(navBar());
+  var card=el("div","card");card.appendChild(el("b",null,"اللاعبون"));
+  var row=el("div","addrow");
+  var inp=el("input","pin");inp.id="pname";inp.placeholder="اسم اللاعب";inp.maxLength=20;
+  var add=el("button","btn sec","إضافة لاعب");add.style.width="auto";add.style.padding="12px 16px";add.style.fontSize="16px";
+  var doAdd=function(){var v=inp.value.trim();if(!v)return;if(players.some(function(x){return x.name===v}))return;players.push({name:v,total:0});savePlayers();render()};
+  add.onclick=doAdd;inp.addEventListener("keydown",function(e){if(e.key==="Enter")doAdd()});
+  row.appendChild(inp);row.appendChild(add);card.appendChild(row);
+  if(!players.length)card.appendChild(el("div","hint","لا يوجد لاعبون بعد"));
+  players.forEach(function(pl,i){
+    var r=el("div","prow");
+    var info=el("div","pinfo");info.appendChild(el("span","pname",pl.name));info.appendChild(el("span","ptot",n(pl.total)+" نقطة"));r.appendChild(info);
+    var dd=el("button","pb neg","خصم نقاط");var box=el("div","pbtns hide");
+    dd.onclick=function(){box.classList.toggle("hide")};
+    [1,2,3].forEach(function(k){var b=el("button","pb neg","−"+n(k));b.onclick=function(){pl.total-=k;savePlayers();render()};box.appendChild(b)});
+    var del=el("button","pb neg","حذف");del.onclick=function(){players.splice(i,1);delete roundPts[pl.name];savePlayers();render()};
+    r.appendChild(dd);r.appendChild(del);r.appendChild(box);card.appendChild(r);
+  });
+  app.appendChild(card);
+}
 function rndCode(){return String(Math.floor(1000+Math.random()*9000))}
 function leaveRoom(){
   joining++;
@@ -207,7 +265,7 @@ function header(){
 function render(){
   var app=$("#app");app.textContent="";
   app.appendChild(header());
-  if(role==="host")renderHost(app);
+  if(role==="host"){if(hostTab==="s")renderScores(app);else renderHost(app)}
   else if(role==="answer")renderAnswer(app);
   else renderRole(app);
   updateConn();
@@ -226,6 +284,7 @@ function go(r){location.hash=r}
 
 /* host */
 function renderHost(app){
+  app.appendChild(navBar());
   var cb=el("div","card");cb.style.padding="12px 16px";cb.style.textAlign="center";
   cb.appendChild(el("small","hint","رمز الغرفة — أدخله في جهاز الجواب"));
   var cv=el("div","code",code?n(code):"…");cv.id="hcode";cb.appendChild(cv);app.appendChild(cb);
@@ -245,8 +304,9 @@ function renderHost(app){
 
   var b=el("button","btn","سحب سؤال عشوائي");b.id="draw";b.onclick=draw;app.appendChild(b);
   var s=el("button","btn sec","إظهار الخيارات · مؤقّت "+n(DURATION)+" ثوانٍ");s.id="show";s.onclick=showOpts;app.appendChild(s);
-  var g=el("button","btn sec","إظهار الجواب على الشاشة");g.id="selfans";g.onclick=function(){showAns=!showAns;publish();paintHost()};app.appendChild(g);
+  var g=el("button","btn sec","إظهار الحل");g.id="selfans";g.onclick=function(){showAns=!showAns;if(showAns)scoreIdx=0;publish();render()};app.appendChild(g);
 
+  if(cur>=0&&(phase==="e"||showAns))app.appendChild(scorePanel());
   var f=el("div","foot");var rem=el("span",null,"");rem.id="rem";f.appendChild(rem);
   var rs=el("button","link","إعادة خلط الأسئلة");rs.onclick=function(){if(dpos===0||confirm2())resetDeck()};f.appendChild(rs);
   var nc=el("button","link","رمز جديد");nc.onclick=function(){connectCode(rndCode())};f.appendChild(nc);
@@ -260,23 +320,23 @@ function confirm2(){ // no browser dialogs: two-tap confirm
   if(now-resetArm<4000)return true;
   resetArm=now;var r=$("#rem");if(r)r.textContent="اضغط «إعادة خلط الأسئلة» مرة ثانية للتأكيد";return false;
 }
-function resetDeck(){stopTimer();newDeck();cur=-1;phase="idle";seq++;publish();paintHost()}
+function resetDeck(){stopTimer();newDeck();cur=-1;phase="idle";roundPts={};seq++;publish();render()}
 function draw(){
   stopTimer();showAns=false;
   if(dpos>=deck.length){newDeck()}
   cur=deck[dpos++];phase="q";seq++;save();
-  publish();paintHost();startQTimer();
+  roundPts={};scoreIdx=0;publish();render();startQTimer();
 }
 function showOpts(){
   if(cur<0||phase==="o")return;
   stopTimer();phase="o";seq++;publish();
   tStart=Date.now();
-  paintHost();
+  render();
   timer=setInterval(tick,100);tick();
 }
 function tick(){
   var left=DURATION-(Date.now()-tStart)/1000;
-  if(left<=0){left=0;stopTimer();phase="e";seq++;publish();paintHost();beep();return}
+  if(left<=0){left=0;stopTimer();phase="e";scoreIdx=0;seq++;publish();render();beep();return}
   paintTimer(left);
 }
 function stopTimer(){if(timer){clearInterval(timer);timer=null}qrun=false}
@@ -313,18 +373,17 @@ function paintHost(){
   var showQT=(phase==="q"&&qrun);
   ops.classList.toggle("hide",!showO);
   tm.classList.toggle("hide",!(showO||showQT));
-  if(showO){fillOptions(ops,item,showAns);ops.classList.toggle("over",phase==="e")}
+  if(showO){fillOptions(ops,item,true);ops.classList.toggle("over",phase==="e")}
   if(phase==="e"){
     $("#ring").className="ring low";$("#rb").textContent="٠";$("#fg").setAttribute("stroke-dashoffset","182.2");
     var m=$("#tmsg");m.className="tmsg end";m.textContent="انتهى الوقت"}
   else if(phase==="o"){paintTimer(DURATION-(Date.now()-tStart)/1000)}
   else if(showQT){paintTimer(QDUR-(Date.now()-tStart)/1000,QDUR)}
-  an.classList.toggle("hide",!(has&&showAns));
-  if(has&&showAns){an.textContent="";an.appendChild(el("small",null,"الجواب الصحيح"));an.appendChild(el("div",null,LET[item.a]+" — "+item.o[item.a]))}
+  an.classList.toggle("hide",!has);
+  if(has){an.textContent="";an.appendChild(el("small",null,"الجواب الصحيح"));an.appendChild(el("div",null,LET[item.a]+" — "+item.o[item.a]))}
   $("#draw").textContent=has?"سحب سؤال آخر":"سحب سؤال عشوائي";
   $("#show").disabled=!has||phase!=="q";
-  $("#selfans").classList.toggle("hide",false);
-  $("#selfans").textContent=showAns?"إخفاء الجواب عن الشاشة":"إظهار الجواب على الشاشة";
+  var sa=$("#selfans");if(sa)sa.textContent=showAns?"إخفاء الحل":"إظهار الحل";
   var left=deck.length-dpos;
   $("#rem").textContent="المتبقي "+n(left)+" من "+n(deck.length);
 }
@@ -393,7 +452,7 @@ function renderAnswerBody(){
   wrapT.appendChild(st);
   card.appendChild(wrapT);
   if(ph==="o"||ph==="e"){var ops=el("div","opts");fillOptions(ops,item,!!p.rv);card.appendChild(ops)}
-  if(p.rv){var an=el("div","ans");an.appendChild(el("small",null,"الجواب الصحيح"));an.appendChild(el("div",null,LET[item.a]+" — "+item.o[item.a]));card.appendChild(an)}
+  if(p.rv){var an2=el("div","ans");an2.appendChild(el("small",null,"الجواب الصحيح"));an2.appendChild(el("div",null,LET[item.a]+" — "+item.o[item.a]));card.appendChild(an2)}
   body.appendChild(card);
 }
 
@@ -411,7 +470,7 @@ function route(){
   render();
 }
 window.addEventListener("hashchange",route);
-load();
+load();loadPlayers();
 if(!location.hash){try{var sr=localStorage.getItem("quiz.role");if(sr==="host"||sr==="answer")history.replaceState(null,"","#"+sr)}catch(e){}}
 route();
 initRoom();
