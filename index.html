@@ -105,7 +105,7 @@ function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cl
 /* ---------- state ---------- */
 var role = "";
 var room = null, connected = false, peers = [];
-var players=[], roundPts={}, hostTab="q", scoreIdx=0;
+var players=[], roundPts={}, hostTab="q", scrTab="q", scoreIdx=0;
 var base = null, code = "", unsubs = [], joining = 0, joinFail = false;
 var deck = [], dpos = 0;          // shuffled order of question indexes
 var cur = -1, phase = "idle", seq = 0;   // idle | q | o | e
@@ -144,6 +144,7 @@ function mkRoom(code){
     var other=role==="host"?"answer":"host";
     var at=(st.seen||{})[other]||0,peers=[];
     if(Date.now()-at<6000)peers.push({sameTab:false,updatedAt:at,presence:role==="host"?{role:"answer"}:st.state});
+    if(Array.isArray(st.players))onRemotePlayers(st.players);
     pcbs.slice().forEach(function(f){f({peers:peers})});
     cbs.slice().forEach(function(f){f(ok)});
   }
@@ -160,14 +161,63 @@ function mkRoom(code){
   return {
     connected:function(){return ok},
     presence:function(p){pres=p;send();return Promise.resolve()},
+    setPlayers:function(list){fetch("/api/room?code="+code,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({role:role,players:list})}).catch(function(){})},
     onConnection:function(f){cbs.push(f);return function(){cbs=cbs.filter(function(x){return x!==f})}},
     onPeers:function(f){pcbs.push(f);return function(){pcbs=pcbs.filter(function(x){return x!==f})}},
     leave:function(){clearInterval(t1);clearInterval(t2)}
   };
 }
 function loadPlayers(){try{players=JSON.parse(localStorage.getItem("quiz.players")||"[]")}catch(e){players=[]}}
-function savePlayers(){try{localStorage.setItem("quiz.players",JSON.stringify(players))}catch(e){}}
-function navBar(){var nb=el("div","nav");[["q","الأسئلة"],["s","النقاط"]].forEach(function(t){var b=el("button","navb"+(hostTab===t[0]?" on":""),t[1]);b.onclick=function(){hostTab=t[0];render()};nb.appendChild(b)});return nb}
+function savePlayers(){try{localStorage.setItem("quiz.players",JSON.stringify(players))}catch(e){}if(room&&room.setPlayers)room.setPlayers(players)}
+function onRemotePlayers(list){
+  if(JSON.stringify(list)===JSON.stringify(players))return;
+  players=list;try{localStorage.setItem("quiz.players",JSON.stringify(players))}catch(e){}
+  render();
+}
+function gameLocked(){if(role==="host")return dpos>0;var hp=hostPeer();return !!(hp&&hp.presence&&hp.presence.dn>0)}
+function newGame(){players=[];savePlayers();roundPts={};scoreIdx=0;resetDeck()}
+function screenNav(){return el("div","hide")}
+function renderPlayers(app){
+  if(!code){renderEntry(app);var f0=el("div","foot");var sw0=el("button","link","تغيير الدور");sw0.onclick=function(){go("")};f0.appendChild(sw0);app.appendChild(f0);return}
+  var locked=gameLocked();
+  var card=el("div","card");card.appendChild(el("b",null,"اللاعبون والنقاط"));
+  if(!locked){
+    var row=el("div","addrow");
+    var inp=el("input","pin");inp.id="pname";inp.placeholder="اسم اللاعب";inp.maxLength=20;
+    var add=el("button","btn sec","إضافة");add.style.width="auto";add.style.padding="12px 16px";add.style.fontSize="16px";
+    var doAdd=function(){var v=inp.value.trim();if(!v)return;if(players.some(function(x){return x.name===v}))return;players.push({name:v,total:0});savePlayers();render()};
+    add.onclick=doAdd;inp.addEventListener("keydown",function(e){if(e.key==="Enter")doAdd()});
+    row.appendChild(inp);row.appendChild(add);card.appendChild(row);
+  }else card.appendChild(el("div","hint","الأسماء ثابتة لهذه اللعبة"));
+  if(!players.length)card.appendChild(el("div","hint","لا يوجد لاعبون بعد"));
+  players.forEach(function(pl,i){
+    var r=el("div","prow");var info=el("div","pinfo");info.appendChild(el("span","pname",pl.name));info.appendChild(el("span","ptot",n(pl.total)+" نقطة"));r.appendChild(info);
+    var g=el("div","pbtns");[1,2,3].forEach(function(k){var b=el("button","pb neg","−"+n(k));b.onclick=function(){pl.total-=k;savePlayers();render()};g.appendChild(b)});
+    r.appendChild(g);
+    if(!locked){var del=el("button","pb neg","حذف");del.onclick=function(){players.splice(i,1);delete roundPts[pl.name];savePlayers();render()};r.appendChild(del)}
+    card.appendChild(r);
+  });
+  app.appendChild(card);
+  var f=el("div","foot");f.appendChild(el("span",null,""));
+  var sw=el("button","link","تغيير الدور");sw.onclick=function(){go("")};f.appendChild(sw);app.appendChild(f);
+}
+function renderScreenScores(app){
+  var card=el("div","card");card.appendChild(el("b",null,"اللاعبون والنقاط"));
+  var row=el("div","addrow");
+  var inp=el("input","pin");inp.id="snpname";inp.placeholder="اسم اللاعب";inp.maxLength=20;
+  var add=el("button","btn sec","إضافة");add.style.width="auto";add.style.padding="12px 16px";add.style.fontSize="16px";
+  var doAdd=function(){var v=inp.value.trim();if(!v)return;if(players.some(function(x){return x.name===v}))return;players.push({name:v,total:0});savePlayers();render()};
+  add.onclick=doAdd;inp.addEventListener("keydown",function(e){if(e.key==="Enter")doAdd()});
+  row.appendChild(inp);row.appendChild(add);card.appendChild(row);if(gameLocked()){row.classList.add("hide");card.appendChild(el("div","hint","الأسماء ثابتة لهذه اللعبة"))}
+  if(!players.length)card.appendChild(el("div","hint","لا يوجد لاعبون بعد"));
+  players.forEach(function(pl){
+    var r=el("div","prow");var info=el("div","pinfo");info.appendChild(el("span","pname",pl.name));info.appendChild(el("span","ptot",n(pl.total)+" نقطة"));r.appendChild(info);
+    var g=el("div","pbtns");[1,2,3].forEach(function(k){var b=el("button","pb neg","−"+n(k));b.onclick=function(){pl.total-=k;savePlayers();render()};g.appendChild(b)});
+    r.appendChild(g);card.appendChild(r);
+  });
+  app.appendChild(card);
+}
+function navBar(){return el("div","hide")}
 function setRound(name,pts){
   var pl=players.filter(function(x){return x.name===name})[0];if(!pl)return;
   pl.total+=pts-(roundPts[name]||0);roundPts[name]=pts;savePlayers();render();
@@ -196,7 +246,7 @@ function renderScores(app){
   var add=el("button","btn sec","إضافة لاعب");add.style.width="auto";add.style.padding="12px 16px";add.style.fontSize="16px";
   var doAdd=function(){var v=inp.value.trim();if(!v)return;if(players.some(function(x){return x.name===v}))return;players.push({name:v,total:0});savePlayers();render()};
   add.onclick=doAdd;inp.addEventListener("keydown",function(e){if(e.key==="Enter")doAdd()});
-  row.appendChild(inp);row.appendChild(add);card.appendChild(row);
+  row.appendChild(inp);row.appendChild(add);card.appendChild(row);if(gameLocked()){row.classList.add("hide");card.appendChild(el("div","hint","الأسماء ثابتة لهذه اللعبة"))}
   if(!players.length)card.appendChild(el("div","hint","لا يوجد لاعبون بعد"));
   players.forEach(function(pl,i){
     var r=el("div","prow");
@@ -205,7 +255,7 @@ function renderScores(app){
     dd.onclick=function(){box.classList.toggle("hide")};
     [1,2,3].forEach(function(k){var b=el("button","pb neg","−"+n(k));b.onclick=function(){pl.total-=k;savePlayers();render()};box.appendChild(b)});
     var del=el("button","pb neg","حذف");del.onclick=function(){players.splice(i,1);delete roundPts[pl.name];savePlayers();render()};
-    r.appendChild(dd);r.appendChild(del);r.appendChild(box);card.appendChild(r);
+    r.appendChild(dd);if(!gameLocked())r.appendChild(del);r.appendChild(box);card.appendChild(r);
   });
   app.appendChild(card);
 }
@@ -230,14 +280,14 @@ async function connectCode(c){
   if(!r){joinFail=true;updateConn();return}
   room=r;connected=r.connected();
   unsubs.push(r.onConnection(function(x){connected=x;updateConn()}));
-  unsubs.push(r.onPeers(function(ch){peers=ch.peers;if(role==="answer")renderAnswerBody();updateConn()},function(){connected=false;updateConn()}));
+  unsubs.push(r.onPeers(function(ch){peers=ch.peers;if(role==="answer")renderAnswerBody();if(role==="players"&&gameLocked()!==window.__lk){window.__lk=gameLocked();render()}updateConn()},function(){connected=false;updateConn()}));
   publish();render();
 }
 function enterRole(){
-  var k="";try{k=localStorage.getItem("quiz.code."+role)||""}catch(e){}
+  var k="";try{k=localStorage.getItem("quiz.code."+role)||(role==="players"?(localStorage.getItem("quiz.code.answer")||localStorage.getItem("quiz.code.host")||""):"")}catch(e){}
   var ok=/^[0-9]{4}$/.test(k);
   if(role==="host")connectCode(ok?k:rndCode());
-  else if(role==="answer"&&ok)connectCode(k);
+  else if((role==="answer"||role==="players")&&ok)connectCode(k);
 }
 function updateConn(){
   var hc=$("#hcode");if(hc)hc.textContent=code?n(code):"…";
@@ -265,8 +315,9 @@ function header(){
 function render(){
   var app=$("#app");app.textContent="";
   app.appendChild(header());
-  if(role==="host"){if(hostTab==="s")renderScores(app);else renderHost(app)}
+  if(role==="host")renderHost(app);
   else if(role==="answer")renderAnswer(app);
+  else if(role==="players")renderPlayers(app);
   else renderRole(app);
   updateConn();
 }
@@ -276,7 +327,9 @@ function renderRole(app){
   b1.onclick=function(){go("host")};
   var b2=el("button");b2.appendChild(el("b",null,"الشاشة (آيباد)"));b2.appendChild(el("span",null,"تعرض السؤال، ويظهر الجواب عند الضغط عليه من الجوال"));
   b2.onclick=function(){go("answer")};
-  r.appendChild(b1);r.appendChild(b2);app.appendChild(r);
+  var b3=el("button");b3.appendChild(el("b",null,"اللاعبون"));b3.appendChild(el("span",null,"أضف الأسماء وخصم النقاط، والأسماء تثبت بعد أول سؤال"));
+  b3.onclick=function(){go("players")};
+  r.appendChild(b1);r.appendChild(b2);r.appendChild(b3);app.appendChild(r);
   var c=el("p","empty","افتح الصفحة على الجوالين، واختر «جهاز الأسئلة» في واحد فيظهر لك رمز من ٤ أرقام، ثم اختر «جهاز الجواب» في الآخر واكتب الرمز.");
   app.appendChild(c);
 }
@@ -310,6 +363,7 @@ function renderHost(app){
   var f=el("div","foot");var rem=el("span",null,"");rem.id="rem";f.appendChild(rem);
   var rs=el("button","link","إعادة خلط الأسئلة");rs.onclick=function(){if(dpos===0||confirm2())resetDeck()};f.appendChild(rs);
   var nc=el("button","link","رمز جديد");nc.onclick=function(){connectCode(rndCode())};f.appendChild(nc);
+  var ng=el("button","link","لعبة جديدة");ng.onclick=function(){if(confirm2())newGame()};f.appendChild(ng);
   var sw=el("button","link","تغيير الدور");sw.onclick=function(){go("")};f.appendChild(sw);
   app.appendChild(f);
   paintHost();
@@ -407,12 +461,17 @@ function renderAnswer(app){
   var f=el("div","foot");
   if(!code){renderEntry(app);f.appendChild(el("span",null,""))}
   else{
-    var body=el("div");body.id="abody";app.appendChild(body);
+    app.appendChild(screenNav());
+    if(scrTab==="s"){renderScreenScores(app)}
+    else{
+      var body=el("div");body.id="abody";app.appendChild(body);
+      renderAnswerBody();
+    }
     var ch=el("button","link","تغيير الرمز");ch.onclick=function(){leaveRoom();try{localStorage.removeItem("quiz.code.answer")}catch(e){}render()};f.appendChild(ch);
-    renderAnswerBody();
   }
   var sw=el("button","link","تغيير الدور");sw.onclick=function(){go("")};f.appendChild(sw);app.appendChild(f);
 }
+
 var aTimer=null;
 function renderAnswerBody(){
   var body=$("#abody");if(!body)return;
@@ -460,7 +519,7 @@ function renderAnswerBody(){
 function route(){
   document.body.classList.toggle("ipad",location.hash.replace("#","")==="answer");
   var h=location.hash.replace("#","");
-  var nr=(h==="host"||h==="answer")?h:"";
+  var nr=(h==="host"||h==="answer"||h==="players")?h:"";
   if(nr!==role){
     if(role==="host"){stopTimer();if(phase==="o")phase="q"}
     leaveRoom();
@@ -471,7 +530,7 @@ function route(){
 }
 window.addEventListener("hashchange",route);
 load();loadPlayers();
-if(!location.hash){try{var sr=localStorage.getItem("quiz.role");if(sr==="host"||sr==="answer")history.replaceState(null,"","#"+sr)}catch(e){}}
+if(!location.hash){try{var sr=localStorage.getItem("quiz.role");if(sr==="host"||sr==="answer"||sr==="players")history.replaceState(null,"","#"+sr)}catch(e){}}
 route();
 initRoom();
 </script>
