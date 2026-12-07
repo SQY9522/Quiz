@@ -115,9 +115,11 @@ function saveDeck(){sset("quiz.deck",JSON.stringify({d:deck,p:dpos}))}
 function loadDeck(){try{var s=JSON.parse(sget("quiz.deck")||"null");if(s&&s.d&&s.d.length===QS.length){deck=s.d;dpos=Math.min(+s.p||0,deck.length);return}}catch(e){}newDeck()}
 
 /* ---------- shared players (global list, no code) ---------- */
-function gPost(body){fetch("/api/room?doc=players",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)}).catch(function(){})}
+var gPending=0;
+function gPost(body){gPending++;fetch("/api/room?doc=players",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)}).catch(function(){}).then(function(){gPending--})}
 function gPoll(){
   fetch("/api/room?doc=players",{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
+    if(gPending>0)return;
     var list=Array.isArray(j.players)?j.players:[],lk=!!j.locked,changed=false;
     if(JSON.stringify(list)!==JSON.stringify(players)){players=list;changed=true}
     if(lk!==globalLocked){globalLocked=lk;changed=true}
