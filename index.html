@@ -115,9 +115,9 @@ function saveDeck(){sset("quiz.deck",JSON.stringify({d:deck,p:dpos}))}
 function loadDeck(){try{var s=JSON.parse(sget("quiz.deck")||"null");if(s&&s.d&&s.d.length===QS.length){deck=s.d;dpos=Math.min(+s.p||0,deck.length);return}}catch(e){}newDeck()}
 
 /* ---------- shared players (global list, no code) ---------- */
-function gPost(body){fetch("/api/room?code=global",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)}).catch(function(){})}
+function gPost(body){fetch("/api/room?doc=players",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)}).catch(function(){})}
 function gPoll(){
-  fetch("/api/room?code=global",{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
+  fetch("/api/room?doc=players",{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
     var list=Array.isArray(j.players)?j.players:[],lk=!!j.locked,changed=false;
     if(JSON.stringify(list)!==JSON.stringify(players)){players=list;changed=true}
     if(lk!==globalLocked){globalLocked=lk;changed=true}
@@ -182,18 +182,15 @@ async function connectCode(c){
   if(my!==joining){r.leave();return}
   room=r;connected=r.connected();
   unsubs.push(r.onConnection(function(x){connected=x;updateConn()}));
-  unsubs.push(r.onPeers(function(ch){peers=ch.peers;if(role==="answer")renderAnswerBody();updateConn()},function(){connected=false;updateConn()}));
+  unsubs.push(r.onPeers(function(ch){peers=ch.peers;var pk=JSON.stringify(ch.peers.map(function(p){return p.presence}));if(role==="answer"&&pk!==window.__pk){window.__pk=pk;renderAnswerBody()}updateConn()},function(){connected=false;updateConn()}));
   publish();render();
 }
 function enterRole(){
-  var k=sget("quiz.code."+role)||"";var ok=/^[0-9]{4}$/.test(k);
-  if(role==="host")connectCode(ok?k:String(Math.floor(1000+Math.random()*9000)));
-  else if(role==="answer"&&ok)connectCode(k);
+  if(role==="host"||role==="answer")connectCode("main");
 }
 function updateConn(){
-  var hc=$("#hcode");if(hc)hc.textContent=code?n(code):"…";
   var d=$("#cdot"),t=$("#ctext");if(!d||!t)return;
-  var ok=room&&connected,pre=code?("الرمز "+n(code)+" · "):"";
+  var ok=room&&connected,pre="";
   d.className="dot "+(ok?"on":"off");
   if(joinFail)t.textContent=pre+"تعذّر الاتصال";
   else if(!room||!connected)t.textContent=pre+"جارٍ الاتصال…";
@@ -228,15 +225,11 @@ function renderRole(app){
   var b2=el("button");b2.appendChild(el("b",null,"الشاشة (آيباد)"));b2.appendChild(el("span",null,"تعرض الأسئلة فقط بدون أزرار"));b2.onclick=function(){go("answer")};
   var b3=el("button");b3.appendChild(el("b",null,"اللاعبون"));b3.appendChild(el("span",null,"قائمة الأسماء المشتركة لكل الغرف"));b3.onclick=function(){go("players")};
   r.appendChild(b1);r.appendChild(b2);r.appendChild(b3);app.appendChild(r);
-  app.appendChild(el("p","empty","الجوال والآيباد يرتبطان بنفس الرمز من ٤ أرقام. قائمة اللاعبين مشتركة ولا تحتاج رمزًا."));
+  app.appendChild(el("p","empty","الجوال والآيباد يتصلان تلقائيًا، ولا يحتاجان رمزًا."));
 }
 
 /* ---------- controller ---------- */
 function renderHost(app){
-  var cb=el("div","card");cb.style.padding="12px 16px";cb.style.textAlign="center";
-  cb.appendChild(el("small","hint","رمز الغرفة — أدخله في الشاشة"));
-  var cv=el("div","code",code?n(code):"…");cv.id="hcode";cb.appendChild(cv);app.appendChild(cb);
-
   var card=el("div","card");
   var top=el("div","numrow");var num=el("span","qnum","");num.id="qn";top.appendChild(num);card.appendChild(top);
   var qt=el("div","qtext ph","");qt.id="qt";card.appendChild(qt);
@@ -363,12 +356,6 @@ function paintHost(){
 /* ---------- screen (iPad): display only ---------- */
 function renderAnswer(app){
   document.body.classList.add("ipad");
-  if(!code){
-    renderEntry(app);
-    var f=el("div","foot");f.appendChild(el("span",null,""));
-    var sw=el("button","link","تغيير الدور");sw.onclick=function(){go("")};f.appendChild(sw);app.appendChild(f);
-    return;
-  }
   var body=el("div");body.id="abody";app.appendChild(body);
   renderAnswerBody();
 }
