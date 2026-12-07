@@ -107,7 +107,7 @@ var role="",code="",base=null,room=null,connected=false,peers=[],joining=0,joinF
 var deck=[],dpos=0,cur=-1,phase="idle",seq=0,showAns=false;
 var timer=null,tStart=0,qrun=false;
 var curPlayer="",players=[],globalLocked=false;
-var seen={key:"",t0:0},aTimer=null,resetArm=0;
+var seen={key:"",t0:0},aTimer=null,resetArm=0,resetArm2=0;
 
 function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t}return a}
 function newDeck(){deck=shuffle(QS.map(function(_,i){return i}));dpos=0;saveDeck()}
@@ -128,7 +128,7 @@ function gPoll(){
 }
 function savePlayers(){sset("quiz.players",JSON.stringify(players));gPost({players:players})}
 function setLocked(v){globalLocked=v;gPost({locked:v})}
-function newGame(){players=[];savePlayers();setLocked(false);roundPts={};curPlayer="";cur=-1;resetDeck()}
+function newGame(){roundPts={};curPlayer="";cur=-1;resetDeck()}
 function resetDeck(){stopTimer();newDeck();cur=-1;phase="idle";curPlayer="";showAns=false;seq++;publish();render()}
 
 /* ---------- room (host controller and iPad screen) ---------- */
@@ -436,6 +436,14 @@ function renderPlayers(app){
     if(!globalLocked){var del=el("button","pb neg","حذف");del.onclick=function(){players.splice(i,1);savePlayers();render()};r.appendChild(del)}
     card.appendChild(r);
   });
+  if(players.length){
+    var rz=el("button","btn ghost",Date.now()-resetArm2<4000?"اضغط مرة ثانية للتأكيد":"إعادة ضبط جميع النقاط");
+    rz.onclick=function(){
+      if(Date.now()-resetArm2<4000){players.forEach(function(p){p.total=0});savePlayers();resetArm2=0;render()}
+      else{resetArm2=Date.now();render()}
+    };
+    card.appendChild(rz);
+  }
   app.appendChild(card);
   var f=el("div","foot");f.appendChild(el("span",null,""));
   var sw=el("button","link","تغيير الدور");sw.onclick=function(){go("")};f.appendChild(sw);app.appendChild(f);
