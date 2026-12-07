@@ -358,6 +358,8 @@ function renderAnswer(app){
   document.body.classList.add("ipad");
   var body=el("div");body.id="abody";app.appendChild(body);
   renderAnswerBody();
+  var f=el("div","foot");f.appendChild(el("span",null,""));
+  var sw=el("button","link","تغيير الدور");sw.onclick=function(){go("")};f.appendChild(sw);app.appendChild(f);
 }
 function renderEntry(app){
   var c=el("div","card");
