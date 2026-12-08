@@ -119,14 +119,14 @@ var gPending=0;
 function gPost(body){gPending++;fetch("/api/room?doc=players",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)}).catch(function(){}).then(function(){gPending--})}
 function gPoll(){
   fetch("/api/room?doc=players",{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
-    if(gPending>0)return;
     var list=Array.isArray(j.players)?j.players:[],lk=!!j.locked,changed=false;
     if(JSON.stringify(list)!==JSON.stringify(players)){players=list;changed=true}
     if(lk!==globalLocked){globalLocked=lk;changed=true}
     if(changed){sset("quiz.players",JSON.stringify(players));render()}
   }).catch(function(){});
 }
-function savePlayers(){sset("quiz.players",JSON.stringify(players));gPost({players:players})}
+function savePlayers(){sset("quiz.players",JSON.stringify(players))}
+function pOp(o){gPost(o)}
 function setLocked(v){globalLocked=v;gPost({locked:v})}
 function newGame(){roundPts={};curPlayer="";cur=-1;resetDeck()}
 function resetDeck(){stopTimer();newDeck();cur=-1;phase="idle";curPlayer="";showAns=false;seq++;publish();render()}
@@ -282,15 +282,15 @@ function scorePanel(){
   [["نقطتان",2],["نقطة",1],["لم يجب",0]].forEach(function(o){
     var b=el("button","pb",o[0]);
     b.onclick=function(){
-      if(pl){pl.total+=o[1];savePlayers()}
+      if(pl){pl.total+=o[1];savePlayers();pOp({op:"pts",name:pl.name,delta:o[1]})}
       curPlayer="";phase="choose";showAns=false;stopTimer();seq++;publish();render();
     };
     g.appendChild(b)});
   c.appendChild(g);return c;
 }
 function toggleReveal(){
-  if(phase!=="o"&&phase!=="e")return;
-  if(phase==="o"){stopTimer();phase="e"}
+  if(phase!=="q"&&phase!=="o"&&phase!=="e")return;
+  if(phase==="q"||phase==="o"){stopTimer();phase="e"}
   showAns=!showAns;seq++;publish();render();
 }
 function draw(){
@@ -298,7 +298,6 @@ function draw(){
   stopTimer();showAns=false;
   if(dpos>=deck.length)newDeck();
   cur=deck[dpos++];phase="q";seq++;saveDeck();
-  if(!globalLocked)setLocked(true);
   publish();render();startQTimer();
 }
 function showOpts(){
@@ -351,7 +350,7 @@ function paintHost(){
   if(item){an.textContent="";an.appendChild(el("small",null,"الجواب الصحيح"));an.appendChild(el("div",null,LET[item.a]+" — "+item.o[item.a]))}
   $("#draw").disabled=!((phase==="idle"||phase==="choose")&&curPlayer);
   $("#show").disabled=phase!=="q";
-  var sa=$("#selfans");if(sa){sa.classList.toggle("hide",!(phase==="o"||phase==="e"));sa.textContent=showAns?"إخفاء الحل":"إظهار الحل"}
+  var sa=$("#selfans");if(sa){sa.classList.toggle("hide",!live);sa.textContent=showAns?"إخفاء الحل":"إظهار الحل"}
   $("#rem").textContent="المتبقي "+n(deck.length-dpos)+" من "+n(deck.length);
 }
 
@@ -420,26 +419,26 @@ function renderAnswerBody(){
 /* ---------- players page (shared, no code) ---------- */
 function renderPlayers(app){
   var card=el("div","card");card.appendChild(el("b",null,"اللاعبون"));
-  if(!globalLocked){
+  {
     var row=el("div","addrow");
     var inp=el("input","pin");inp.id="pname";inp.placeholder="اسم اللاعب";inp.maxLength=20;
     var add=el("button","btn sec","إضافة");add.style.width="auto";add.style.padding="12px 16px";add.style.fontSize="16px";
-    var doAdd=function(){var v=inp.value.trim();if(!v)return;if(players.some(function(x){return x.name===v}))return;players.push({name:v,total:0});savePlayers();render()};
+    var doAdd=function(){var v=inp.value.trim();if(!v)return;if(players.some(function(x){return x.name===v}))return;players.push({name:v,total:0});savePlayers();pOp({op:"add",name:v});render()};
     add.onclick=doAdd;inp.addEventListener("keydown",function(e){if(e.key==="Enter")doAdd()});
     row.appendChild(inp);row.appendChild(add);card.appendChild(row);
-  }else card.appendChild(el("div","hint","الأسماء ثابتة لهذه اللعبة"));
+  }
   if(!players.length)card.appendChild(el("div","hint","لا يوجد لاعبون بعد"));
   players.forEach(function(pl,i){
     var r=el("div","prow");var info=el("div","pinfo");info.appendChild(el("span","pname",pl.name));info.appendChild(el("span","ptot",n(pl.total)+" نقطة"));r.appendChild(info);
-    var g=el("div","pbtns");[1,2,3].forEach(function(k){var b=el("button","pb neg","−"+n(k));b.onclick=function(){pl.total-=k;savePlayers();render()};g.appendChild(b)});
+    var g=el("div","pbtns");[1,2,3].forEach(function(k){var b=el("button","pb neg","−"+n(k));b.onclick=function(){pl.total-=k;savePlayers();pOp({op:"pts",name:pl.name,delta:-k});render()};g.appendChild(b)});
     r.appendChild(g);
-    if(!globalLocked){var del=el("button","pb neg","حذف");del.onclick=function(){players.splice(i,1);savePlayers();render()};r.appendChild(del)}
+    {var del=el("button","pb neg","حذف");del.onclick=function(){var nm=pl.name;players.splice(i,1);savePlayers();pOp({op:"del",name:nm});render()};r.appendChild(del)}
     card.appendChild(r);
   });
   if(players.length){
     var rz=el("button","btn ghost",Date.now()-resetArm2<4000?"اضغط مرة ثانية للتأكيد":"إعادة ضبط جميع النقاط");
     rz.onclick=function(){
-      if(Date.now()-resetArm2<4000){players.forEach(function(p){p.total=0});savePlayers();resetArm2=0;render()}
+      if(Date.now()-resetArm2<4000){players.forEach(function(p){p.total=0});savePlayers();pOp({op:"reset"});resetArm2=0;render()}
       else{resetArm2=Date.now();render()}
     };
     card.appendChild(rz);
