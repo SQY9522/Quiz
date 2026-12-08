@@ -119,6 +119,7 @@ var gPending=0;
 function gPost(body){gPending++;fetch("/api/room?doc=players",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)}).catch(function(){}).then(function(){gPending--})}
 function gPoll(){
   fetch("/api/room?doc=players",{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
+    if(gPending>0)return;
     var list=Array.isArray(j.players)?j.players:[],lk=!!j.locked,changed=false;
     if(JSON.stringify(list)!==JSON.stringify(players)){players=list;changed=true}
     if(lk!==globalLocked){globalLocked=lk;changed=true}
