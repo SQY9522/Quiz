@@ -137,7 +137,7 @@ function gPoll(){
   }).catch(function(){});
 }
 function savePlayers(){sset("quiz.players",JSON.stringify(players))}
-function pOp(o){gPost(o)}
+function pOp(o){gPost({players:players})}
 function setLocked(v){globalLocked=v;gPost({locked:v})}
 function newGame(){roundPts={};curPlayer="";cur=-1;resetDeck()}
 function resetDeck(){stopTimer();newDeck();cur=-1;phase="idle";curPlayer="";showAns=false;seq++;publish();render()}
